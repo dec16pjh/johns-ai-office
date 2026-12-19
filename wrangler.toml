@@ -1,0 +1,12 @@
+name = "johns-ai-office"
+main = "worker.js"
+compatibility_date = "2025-12-01"
+workers_dev = true
+[vars]
+ORIGIN = "https://dec16pjh.github.io"
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Office"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Office"]
