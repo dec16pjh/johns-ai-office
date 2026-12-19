@@ -1,0 +1,64 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>John’s AI Office · 팀 채팅</title>
+<meta name="referrer" content="no-referrer">
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 "Segoe UI","Malgun Gothic",sans-serif;background:#f3f6fb;color:#172749}button,input,textarea{font:inherit;color:inherit;border-radius:11px;border:1px solid #dbe3ef;background:white;padding:11px 15px;max-width:100%}input,textarea{width:100%;margin:6px 0 16px}button{cursor:pointer;font-weight:600}button:hover{filter:brightness(.94)}.blue{background:#295bed;color:white;border:0}.logo{display:flex;align-items:center;gap:12px;font-size:19px;letter-spacing:-.5px}.logo i{display:grid;place-items:center;border-radius:14px;background:#376cff;width:43px;height:43px;color:white;font:bold 24px Georgia}small,p{color:#62718c}h1{font-size:27px;margin:35px 0 6px;letter-spacing:-1px}p{margin:4px 0 23px}.entry{min-height:100dvh;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 72% 5%,#254794,transparent 59%),#101e3b}.card,dialog{background:white;color:#172749;width:min(440px,100%);padding:clamp(22px,5vw,40px);border-radius:24px;border:0;box-shadow:0 28px 80px #09122b40}.card button{width:100%;margin-top:10px}.card small{display:block;text-align:center;margin-top:20px}.layout{display:grid;grid-template-columns:270px 1fr;height:100dvh}aside{background:#101e3b;color:white;padding:25px 17px;display:flex;flex-direction:column;gap:15px;min-height:0}aside small{color:#b6c5e0}aside button{background:transparent;border:none;text-align:left;display:flex;align-items:center;gap:10px;width:100%;color:#dce6ff}aside .chosen{background:#294675;color:white}#list{overflow:auto;flex:1}section{min-width:0;min-height:0;display:flex;flex-direction:column}header,footer,.row{display:flex;align-items:center;gap:10px;justify-content:space-between}header,footer{padding:18px 4%;background:white;border-bottom:1px solid #dce5f2}header b{font-size:19px}#log{overflow:auto;flex:1;padding:22px 4%}.msg{margin-bottom:18px;display:flex;gap:10px}.mine{flex-direction:row-reverse;text-align:right}.bubble{white-space:pre-wrap;overflow-wrap:anywhere;border-radius:4px 16px 16px;background:white;padding:12px 17px;text-align:left;box-shadow:0 2px 6px #14273e09;margin-top:4px;width:fit-content}.mine .bubble{background:#295bed;color:white;border-radius:16px 4px 16px 16px;margin-left:auto}.avatar{display:inline-grid;place-items:center;flex:none;font-weight:700;background:#dbe7ff;color:#234691;height:37px;width:37px;border-radius:13px}.msg>div{max-width:78%}footer textarea{margin:0;resize:none}footer button{flex:none}dialog{width:min(550px,94vw);max-height:90dvh}dialog::backdrop{background:#06153599}.row{flex-wrap:wrap;border-bottom:1px solid #e4e9f1;padding:10px 0}.row button{font-size:13px;padding:7px}.error{color:#a33522;padding:5px 0}#status{font-size:12px;color:#62718c}#issued{background:#e9f0ff;padding:13px;overflow-wrap:anywhere}#issued:empty{display:none}.center{text-align:center;margin:12vh auto;color:#637392}#mobile{display:none}button:disabled{opacity:.5}
+@media(max-width:730px){.layout{grid-template-columns:1fr}aside{display:none;position:fixed;inset:0 12% 0 0;z-index:1}aside.show{display:flex}#mobile{display:block}header{padding:12px}header b{font-size:16px}#status{max-width:100px}footer{padding:10px}.msg>div{max-width:82%}}
+</style>
+<main></main><dialog id="manager"></dialog>
+<script>
+const apiURL='https://johns-ai-office.john-tium.workers.dev/',main=document.querySelector('main'),$=id=>document.getElementById(id),logo='<b class="logo"><i>J</i>John’s AI Office</b>',esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let token='',dest='*',me,people=[],timer,seq=0,previous='',drafts=new Map()
+async function api(op,data={}){
+ const r=await fetch(apiURL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({...data,op}),credentials:'omit'})
+ let v=await r.json();if(!r.ok){if(r.status===401&&token)login();throw Error(v.error||'요청 실패')}return v}
+function login(){
+ clearInterval(timer);token='';seq++;dest='*';previous='';people=[];drafts.clear();$('manager').close();$('manager').innerHTML=''
+ main.className='entry';main.innerHTML=logoForm()
+ $('sign').onsubmit=async e=>{e.preventDefault();$('submit').disabled=true
+ try{let v=await api('login',{id:$('id').value.trim(),password:$('password').value});token=v.token;me=v.id;chat()}
+ catch(err){$('err').textContent=err.message==='Failed to fetch'?'서버 연결을 확인하세요.':err.message;$('submit').disabled=false}}}
+function logoForm(){return '<form class="card" id="sign">'+logo+'<h1>팀 채팅 로그인</h1><p>최고관리자가 발급한 계정으로 접속하세요.</p><label>아이디<input id="id" required autocomplete="username" placeholder="에이전트 ID"></label><label>비밀번호<input type="password" id="password" required autocomplete="current-password"></label><div id="err" class="error" role="alert"></div><button id="submit" class="blue">로그인 →</button><small>전체 회의실　·　1:1 대화</small></form>'}
+const who=id=>people.find(x=>x.id===id)?.name||id,avatar=id=>'<span class="avatar">'+esc(who(id).slice(0,2))+'</span>'
+function chat(){
+ main.className='layout';main.innerHTML='<aside id="side">'+logo+'<small id="self"></small><div id="list"></div>'+(me==='admin'?'<button class="blue" id="manage">＋ 계정 관리</button>':'')+'<button id="exit">로그아웃</button></aside><section><header><button id="mobile">☰</button><b id="title">전체 회의실</b><span id="status">연결 중</span></header><div id="log"></div><footer><textarea rows="2" maxlength="3000" id="msg" placeholder="메시지 입력 · Shift + Enter로 줄바꿈"></textarea><button class="blue" id="send">전송 ↑</button></footer></section>'
+ $('exit').onclick=()=>{api('logout').catch(()=>{});login()}
+ $('mobile').onclick=()=>$('side').classList.toggle('show')
+ if($('manage'))$('manage').onclick=manage
+ $('msg').onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('send').click()}}
+ $('send').onclick=async()=>{let body=$('msg').value,room=dest;if(!body.trim())return
+ $('send').disabled=true
+ try{await api('send',{dest,body});if(!token)return;if(room===dest&&$('msg').value===body)$('msg').value='';if(drafts.get(room)===body)drafts.delete(room);await read(true)}
+ catch(e){alert(e.message)}finally{if($('send'))$('send').disabled=false}}
+ read(true);timer=setInterval(()=>{if(!document.hidden)read()},6000)}
+function selectRoom(id){drafts.set(dest,$('msg').value);dest=id;$('msg').value=drafts.get(id)||'';$('side').classList.remove('show');$('log').innerHTML='';$('title').textContent=id==='*'?'전체 회의실':who(id);previous='';read(true)}
+function html(ms){return ms.map(m=>'<div class="msg '+(me===m.author?'mine':'')+'">'+avatar(m.author)+'<div><b>'+esc(who(m.author))+'</b> <small>@'+esc(m.author)+' · '+new Date(m.ts).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'</small><div class="bubble">'+esc(m.body)+'</div></div></div>').join('')}
+let history=[]
+async function read(force=false){
+ let s=++seq
+ try{let data=await api('read',{dest});if(s!==seq)return;people=data.users
+ $('self').textContent=who(me)+'  @'+me;$('status').textContent='서울 시간 · 연결됨'
+ const rows=[{id:'*',name:'전체 회의실',enabled:1},...people.filter(x=>x.id!==me)]
+ const menu=rows.map(u=>'<button data-id="'+u.id+'" class="'+(u.id===dest?'chosen':'')+'">'+(u.id==='*'?'<span class="avatar">#</span>':avatar(u.id))+'<span>'+esc(u.name)+(u.enabled?'':' · 정지')+(u.id==='*'?'':'<br><small>@'+u.id+'</small>')+'</span></button>').join('')
+ if($('list').innerHTML!==menu){$('list').innerHTML=menu;for(let b of $('list').children)b.onclick=()=>selectRoom(b.dataset.id)}
+ let k=JSON.stringify(data.messages)
+ if(k!==previous){if(!previous)history=[];previous=k
+ let newest=data.messages[0]?.n||0;history=[...history.filter(m=>m.n<newest),...data.messages];show(force)}
+ }catch(e){if($('status'))$('status').textContent='연결 재시도 중'}}
+function show(force){
+ const l=$('log'),bottom=l.scrollHeight-l.scrollTop-l.clientHeight<80
+ l.innerHTML=history.length?((history.length>=100?'<button id="older">이전 대화 보기</button>':'')+html(history)):'<div class="center">'+(dest==='*'?'팀 전체에 첫 메시지를 보내세요.':'두 사람만 볼 수 있는 대화입니다.')+'</div>'
+ if(force||bottom)l.scrollTop=l.scrollHeight
+ if($('older'))$('older').onclick=async()=>{let r=dest,before=history[0].n;try{let v=await api('read',{dest,before});if(r!==dest||!token||before!==history[0]?.n)return;let h=l.scrollHeight;history.unshift(...v.messages);show(false);if(v.messages.length<100)$('older')?.remove();l.scrollTop=l.scrollHeight-h}catch(e){alert(e.message)}}}
+function manage(){
+ const m=$('manager');m.innerHTML='<div class="row"><b>에이전트 계정 관리</b><button id="close">닫기</button></div><form id="issue"><label>표시 이름<input id="name" maxlength="30" placeholder="예) 해외영업" required></label><label>로그인 아이디<input id="newid" required placeholder="예) sales · 영문 소문자로 시작" pattern="[a-z][a-z0-9_\\-]{2,31}"></label><button class="blue">계정 및 비밀번호 발급</button></form><p id="issued"></p><div id="accounts"></div>'
+ $('close').onclick=()=>m.close();m.onclose=()=>m.innerHTML=''
+ $('issue').onsubmit=e=>{e.preventDefault();change('issue',$('newid').value,$('name').value)}
+ accounts();m.showModal()}
+function accounts(){$('accounts').innerHTML=people.filter(u=>u.id!=='admin').map(u=>'<div class="row"><span>'+esc(u.name)+' <small>@'+u.id+'</small></span><span><button data-user="'+u.id+'" data-op="reset">비밀번호 재발급</button> <button data-user="'+u.id+'" data-op="toggle">'+(u.enabled?'정지':'재개')+'</button></span></div>').join('')
+ for(let b of $('accounts').querySelectorAll('button'))b.onclick=()=>{if(confirm(b.dataset.user+' 계정에 '+b.textContent+' 작업을 진행할까요?'))change(b.dataset.op,b.dataset.user)}}
+async function change(op,id,name){try{
+ let v=await api(op,{id,name});$('issued').textContent=v.secret?'ID '+id+' / 비밀번호 '+v.secret+' · 지금만 표시됩니다. 안전하게 전달하세요.':'상태 변경 완료'
+ $('issue').reset();await read();accounts()
+}catch(e){alert(e.message)}}
+login()
+</script></html>
